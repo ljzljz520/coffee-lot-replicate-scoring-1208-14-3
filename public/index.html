@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>豆批回看评分盘</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b35; --ink: #e7e9ee;
+    --dim: #9aa3b2; --good: #3fbf7f; --warn: #e0a63a; --bad: #e25555;
+    --accent: #6ea8fe; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--ink); }
+  header { padding: 20px 28px; border-bottom: 1px solid var(--line); display: flex; gap: 24px;
+    align-items: baseline; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .5px; }
+  .sub { color: var(--dim); font-size: 12px; }
+  main { padding: 22px 28px 60px; display: grid; gap: 22px; max-width: 1240px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .k { color: var(--dim); font-size: 12px; }
+  .card .v { font-size: 24px; font-family: var(--mono); margin-top: 4px; }
+  .card .v small { font-size: 13px; color: var(--dim); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  section > h2 { font-size: 14px; margin: 0; padding: 13px 16px; border-bottom: 1px solid var(--line);
+    font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  section > h2 .hint { color: var(--dim); font-weight: 400; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+  th:first-child, td:first-child { text-align: left; }
+  td.num { font-family: var(--mono); }
+  tbody tr:last-child td { border-bottom: none; }
+  tr.culprit td { background: rgba(226,85,85,.09); }
+  tr.culprit td:first-child { box-shadow: inset 3px 0 var(--bad); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-family: var(--mono); }
+  .ok { color: var(--good); background: rgba(63,191,127,.12); }
+  .warn { color: var(--warn); background: rgba(224,166,58,.12); }
+  .bad { color: var(--bad); background: rgba(226,85,85,.13); }
+  .muted { color: var(--dim); }
+  .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; width: 90px; display: inline-block; vertical-align: middle; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .culprit .bar > i { background: var(--bad); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .attribution-note { padding: 10px 16px; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); }
+  .formula { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .sealed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px;
+    background: var(--line); }
+  .sealed-grid div { background: var(--panel); padding: 12px 16px; }
+  .sealed-grid .k { color: var(--dim); font-size: 12px; }
+  .sealed-grid .v { font-family: var(--mono); font-size: 18px; margin-top: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>豆批回看评分盘</h1>
+  <span class="sub">按豆批回看 · 分装杯数不变性 · 单份证据核定 · 封存净重复算</span>
+</header>
+<main>
+  <div class="cards" id="cards"></div>
+
+  <section>
+    <h2>横向批次分数 <span class="hint" id="batchHint"></span></h2>
+    <div style="overflow:auto; max-height: 460px;">
+      <table>
+        <thead>
+          <tr>
+            <th>豆批</th><th>状态</th><th>杯数</th><th>杯均值</th>
+            <th>质量加权风味值</th><th>声明净重 g</th><th>实称净重 g</th>
+            <th>差值 g</th><th>可领留样 g</th><th>证据摘要</th>
+          </tr>
+        </thead>
+        <tbody id="batchBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="two">
+    <section>
+      <h2>分装杯数归因 <span class="hint">谁把整场分数抬高了</span></h2>
+      <table>
+        <thead>
+          <tr><th>豆批</th><th>杯数</th><th>杯占比</th><th>质量占比</th><th>杠杆</th><th>贡献</th></tr>
+        </thead>
+        <tbody id="attrBody"></tbody>
+      </table>
+      <div class="attribution-note" id="attrNote"></div>
+    </section>
+
+    <section>
+      <h2>封存参考袋独立复算 <span class="hint" id="sealedBadge"></span></h2>
+      <div class="sealed-grid" id="sealedGrid"></div>
+      <div class="attribution-note">
+        分值增减量 = 含该袋修正分 − 不含该袋修正分。底簿口径用实称净重与现场杯分，
+        封存口径只用封存净重与封存杯分，两者相差须 &lt; 0.03。
+      </div>
+    </section>
+  </div>
+
+  <section>
+    <h2>待复称队列 <span class="hint">不够核重量的配方</span></h2>
+    <table>
+      <thead><tr><th>豆批</th><th>原因</th><th>声明净重 g</th><th>实称净重 g</th><th>差值 g</th><th>盲杯数</th><th>盲杯风味值</th></tr></thead>
+      <tbody id="heldBody"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const yuan = (x, dp = 2) => (x == null || Number.isNaN(x)) ? "—" : x.toFixed(dp);
+const int = (x) => (x == null ? "—" : Math.round(x).toLocaleString());
+const STATUS = {
+  reconciled: ["已核定", "ok"],
+  held_variance: ["超差复称", "bad"],
+  held_conflict: ["重计冲突", "bad"],
+  awaiting_weigh: ["待过秤", "warn"],
+};
+
+async function load() {
+  const b = await (await fetch("/api/board")).json();
+  renderCards(b);
+  renderBatches(b);
+  renderAttribution(b);
+  renderSealed(b);
+  renderHeld(b);
+}
+
+function renderCards(b) {
+  const t = b.totals;
+  const cards = [
+    ["修正风味分（质量加权）", yuan(b.summary.corrected), "分", "mass-weighted"],
+    ["朴素杯权分", yuan(b.summary.naive), "分", "cup-weighted"],
+    ["虚高偏差", (b.summary.bias >= 0 ? "+" : "") + yuan(b.summary.bias), "分", "naive − corrected"],
+    ["实称总净重", int(t.weighedNetWeightG), "g", `${b.counts.batches} 批`],
+    ["可领留样", int(t.retainedSampleG), "g", "已核定批次"],
+    ["跨秤重计去重", int(b.counts.duplicateRecounts), "次", "只计一次"],
+    ["待复称批次", int(b.counts.held), "批", `${b.counts.batches - b.counts.held} 已核定`],
+  ];
+  document.getElementById("cards").innerHTML = cards.map(([k, v, u, s]) => `
+    <div class="card"><div class="k">${k}</div>
+      <div class="v">${v} <small>${u}</small></div>
+      <div class="k" style="margin-top:6px">${s}</div></div>`).join("");
+}
+
+function renderBatches(b) {
+  const culprit = b.summary.culprit;
+  document.getElementById("batchHint").textContent =
+    `${b.counts.batches} 批 · 修正分 ${yuan(b.summary.corrected)} · 朴素分 ${yuan(b.summary.naive)}`;
+  const rows = [...b.rows].sort((a, c) => (c.flavorValue ?? -1) - (a.flavorValue ?? -1));
+  document.getElementById("batchBody").innerHTML = rows.map((r) => {
+    const [label, cls] = STATUS[r.status] ?? [r.status, "warn"];
+    const isC = r.batchId === culprit;
+    const maxV = Math.max(...rows.map((x) => x.flavorValue ?? 0));
+    const pct = r.flavorValue == null ? 0 : Math.max(2, (r.flavorValue / maxV) * 100 * 0.85);
+    return `<tr class="${isC ? "culprit" : ""}">
+      <td>${r.batchId} ${isC ? '<span class="pill bad">元凶</span>' : ""}
+        <div class="muted" style="font-size:11px">${(r.flavors || []).join(" / ") || r.flavor || "—"}</div></td>
+      <td><span class="pill ${cls}">${label}</span></td>
+      <td class="num">${int(r.nCups)}</td>
+      <td class="num">${yuan(r.flavorValue)}</td>
+      <td class="num"><span class="bar"><i style="width:${pct}%"></i></span> ${yuan(r.flavorValue)}</td>
+      <td class="num">${int(r.declaredNetWeightG)}</td>
+      <td class="num">${int(r.weighedNetWeightG)}</td>
+      <td class="num ${Math.abs(r.varianceG ?? 0) > 2 ? "bad" : ""}">${r.varianceG == null ? "—" : (r.varianceG > 0 ? "+" : "") + yuan(r.varianceG, 1)}</td>
+      <td class="num">${int(r.retainedSampleG)}</td>
+      <td class="num muted">${r.evidenceDigest}</td>
+    </tr>`;
+  }).join("");
+}
+
+function renderAttribution(b) {
+  const rows = b.summary.attribution;
+  const maxAbs = Math.max(0.0001, ...rows.map((r) => Math.abs(r.contribution)));
+  document.getElementById("attrBody").innerHTML = rows.slice(0, 8).map((r) => `
+    <tr class="${r.batchId === b.summary.culprit ? "culprit" : ""}">
+      <td>${r.batchId}</td>
+      <td class="num">${int(r.nCups)}</td>
+      <td class="num">${(r.cupShare * 100).toFixed(1)}%</td>
+      <td class="num">${(r.massShare * 100).toFixed(1)}%</td>
+      <td class="num">${(r.leverage * 100 >= 0 ? "+" : "") + (r.leverage * 100).toFixed(1)}%</td>
+      <td class="num">${(r.contribution >= 0 ? "+" : "") + r.contribution.toFixed(3)}
+        <span class="bar"><i style="width:${Math.abs(r.contribution) / maxAbs * 100}%"></i></span></td>
+    </tr>`).join("");
+  const top = rows[0];
+  document.getElementById("attrNote").innerHTML = `
+    归因式 <span class="formula">贡献 = (杯占比 − 质量占比) × (该批均值 − 修正分)</span>。
+    元凶 <b>${b.summary.culprit}</b> 以 ${(top.cupShare * 100).toFixed(1)}% 的杯数代表
+    ${(top.massShare * 100).toFixed(1)}% 的质量，单批就把整场抬高约
+    <b>${top.contribution.toFixed(3)}</b> 分；全部批次合计虚高
+    <b>${b.summary.bias.toFixed(3)}</b> 分。`;
+}
+
+function renderSealed(b) {
+  const s = b.sealed;
+  const pass = s.delta < 0.03;
+  document.getElementById("sealedBadge").innerHTML =
+    `<span class="pill ${pass ? "ok" : "bad"}">Δ ${s.delta.toFixed(4)} ${pass ? "达标" : "超限"}</span>`;
+  const cells = [
+    ["封存净重 g", yuan(s.sealedNetWeightG, 1)],
+    ["实称净重 g", s.ledgerNetWeightG == null ? "—" : yuan(s.ledgerNetWeightG, 1)],
+    ["封存杯均分", yuan(s.sealedCupMean)],
+    ["不含该袋基准分", yuan(s.baseScore)],
+    ["底簿口径增减", (s.ledgerIncrement >= 0 ? "+" : "") + yuan(s.ledgerIncrement, 4)],
+    ["封存口径增减", (s.sealedIncrement >= 0 ? "+" : "") + yuan(s.sealedIncrement, 4)],
+    ["两种口径差", yuan(s.delta, 4)],
+  ];
+  document.getElementById("sealedGrid").innerHTML = cells.map(([k, v]) => `
+    <div><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+}
+
+function renderHeld(b) {
+  const rows = b.rows.filter((r) => r.needsReweigh);
+  document.getElementById("heldBody").innerHTML = rows.length ? rows.map((r) => {
+    const reason = r.conflicts.length ? "重计冲突" : r.status === "awaiting_weigh" ? "缺实称" : "超差";
+    return `<tr>
+      <td>${r.batchId}</td>
+      <td><span class="pill bad">${reason}</span></td>
+      <td class="num">${int(r.declaredNetWeightG)}</td>
+      <td class="num">${r.status === "awaiting_weigh" ? "—" : int(r.weighedNetWeightG)}</td>
+      <td class="num">${r.varianceG == null ? "—" : yuan(r.varianceG, 1)}</td>
+      <td class="num">${int(r.nCups)}</td>
+      <td class="num">${yuan(r.flavorValue)}</td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="7" class="muted">全部批次已核定</td></tr>`;
+}
+
+load();
+</script>
+</body>
+</html>

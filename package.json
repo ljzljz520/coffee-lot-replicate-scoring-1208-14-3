@@ -1,0 +1,17 @@
+{
+  "name": "bean-scoreboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bulk-bag coffee scoring panel: batch-level attribution, weight ledger reconciliation, high-throughput cup ingestion.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "bench": "node scripts/bench-ingest.js",
+    "simulate": "node scripts/simulate.js",
+    "certify": "node scripts/simulate.js && node scripts/bench-ingest.js"
+  }
+}
