@@ -3,6 +3,7 @@ node_modules/
 vendor/
 dist/
 build/
+artifacts/
 .next/
 .nuxt/
 .output/

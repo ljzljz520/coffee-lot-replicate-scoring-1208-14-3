@@ -12,6 +12,7 @@
     "test": "node --test test/*.test.js",
     "bench": "node scripts/bench-ingest.js",
     "simulate": "node scripts/simulate.js",
-    "certify": "node scripts/simulate.js && node scripts/bench-ingest.js"
+    "accept": "node scripts/acceptance.js",
+    "certify": "node scripts/simulate.js && node scripts/acceptance.js && node scripts/bench-ingest.js"
   }
 }

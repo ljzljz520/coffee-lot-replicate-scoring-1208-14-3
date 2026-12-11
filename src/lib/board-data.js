@@ -1,6 +1,7 @@
 import { createLedger, reconcile, sealedRecompute } from "./ledger.js";
 import { panelSummary } from "./score.js";
 import { demoDataset } from "../../scripts/dataset.js";
+import { buildAcceptanceBoard } from "../../scripts/acceptance-scenario.js";
 
 const data = demoDataset();
 const ledger = createLedger(data.entries);
@@ -19,6 +20,7 @@ export function boardData(entries = ledger.entries) {
     rows: recon.rows,
     heldForReweigh: recon.heldForReweigh,
     sealed,
+    acceptance: buildAcceptanceBoard(),
     counts: {
       batches: recon.rows.length,
       reconciled: recon.rows.filter((r) => r.status === "reconciled").length,

@@ -107,6 +107,29 @@
       <tbody id="heldBody"></tbody>
     </table>
   </section>
+
+  <section>
+    <h2>供豆验收单 · 实体袋异味口径 <span class="hint" id="accHint"></span></h2>
+    <div class="sealed-grid" id="accChecks"></div>
+    <div style="overflow:auto; max-height: 380px; margin-top: 14px;">
+      <table>
+        <thead>
+          <tr>
+            <th>袋号</th><th>裁定来源</th><th>杯数/复杯</th><th>异味</th>
+            <th>复磅基准 g</th><th>复磅差 g</th><th>10 g 对账</th><th>验收决定</th>
+          </tr>
+        </thead>
+        <tbody id="accBody"></tbody>
+      </table>
+    </div>
+    <div class="attribution-note" id="accNote"></div>
+  </section>
+
+  <section>
+    <h2>入库单 · 虚高袋号归因与签收吞吐 <span class="hint" id="recvHint"></span></h2>
+    <div class="sealed-grid" id="recvGrid"></div>
+    <div class="attribution-note" id="recvNote"></div>
+  </section>
 </main>
 
 <script>
@@ -126,6 +149,8 @@ async function load() {
   renderAttribution(b);
   renderSealed(b);
   renderHeld(b);
+  renderAcceptance(b);
+  renderReceipt(b);
 }
 
 function renderCards(b) {
@@ -225,6 +250,82 @@ function renderHeld(b) {
       <td class="num">${yuan(r.flavorValue)}</td>
     </tr>`;
   }).join("") : `<tr><td colspan="7" class="muted">全部批次已核定</td></tr>`;
+}
+
+const ACC_DECISION = {
+  accept: ["入库", "ok"],
+  quarantine: ["隔离", "bad"],
+  hold_reweigh: ["待复秤", "warn"],
+  await_weigh: ["待过秤", "warn"],
+};
+
+function renderAcceptance(b) {
+  const a = b.acceptance;
+  if (!a || !a.receipt) return;
+  const r = a.receipt;
+  document.getElementById("accHint").textContent =
+    `${r.orderNo} · ${r.batchId} · 异味率按实体袋计，同一袋复杯不重复计袋`;
+
+  document.getElementById("accChecks").innerHTML = a.checks.map((c) => `
+    <div>
+      <div class="k">${c.title}</div>
+      <div class="v" style="font-size:15px;margin-top:6px">
+        <span class="pill ${c.pass ? "ok" : "bad"}">${c.pass ? "PASS" : "FAIL"}</span>
+      </div>
+      <div class="k" style="margin-top:6px;white-space:normal">${c.detail}</div>
+    </div>`).join("");
+
+  const swapSet = new Set(a.calibration.swappedBagIds || []);
+  document.getElementById("accBody").innerHTML = r.lines.map((l) => {
+    const [label, cls] = ACC_DECISION[l.decision] ?? [l.decision, "warn"];
+    const wok = l.weightWithin10g;
+    return `<tr class="${l.decision === "quarantine" ? "culprit" : ""}">
+      <td>${l.bagId}
+        ${l.offFlavor ? ' <span class="pill bad">异味</span>' : ""}
+        ${swapSet.has(l.bagId) ? ' <span class="pill warn">换入坏样</span>' : ""}</td>
+      <td>${l.verdictSource === "bag_record" ? "袋级裁定" : l.verdictSource === "cup_evidence" ? "杯证裁定" : "无异味证据"}</td>
+      <td class="num">${l.nCups} / ${l.nRecups}</td>
+      <td><span class="pill ${l.offFlavor ? "bad" : "ok"}">${l.offFlavor ? "是" : "否"}</span></td>
+      <td class="num">${l.baselineWeightG == null ? "—" : int(l.baselineWeightG)}</td>
+      <td class="num">${l.reweighDeltaG == null ? "—" : (l.reweighDeltaG > 0 ? "+" : "") + l.reweighDeltaG}</td>
+      <td>${wok == null ? "—" : `<span class="pill ${wok ? "ok" : "bad"}">${wok ? "≤10g" : "超差"}</span>`}</td>
+      <td><span class="pill ${cls}">${label}</span></td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("accNote").innerHTML =
+    `异味发生率按<b>实体袋</b>核算：${r.totals.badBags}/${r.totals.totalBags} = ${r.totals.defectRatePct}；` +
+    `同一袋追加 10 次技术复杯漂移 <b>${a.stability.driftPp.toFixed(4)} pp</b>` +
+    `（口径限 ${a.stability.limitPp} pp；朴素杯权口径漂移 ${a.stability.naiveDriftPp.toFixed(2)} pp）。` +
+    `有异味实体袋 ${r.quarantineBagIds.length} 袋直接隔离：<span class="formula">${r.quarantineBagIds.join(", ")}</span>`;
+}
+
+function renderReceipt(b) {
+  const a = b.acceptance;
+  if (!a || !a.receipt) return;
+  const r = a.receipt;
+  document.getElementById("recvHint").textContent = `入库单 ${r.receiptNo} · 验收单 ${r.orderNo}`;
+  const cells = [
+    ["90 袋复磅对账", `${a.reweigh.matched}/${a.reweigh.bags} 袋通过`, `最大偏差 ${a.reweigh.maxAbsDeltaG} g · 精度 ${a.reweigh.toleranceG} g`],
+    ["坏样换入校准", `${a.calibration.estimateRatePp}%`, `实物盘点 ${a.calibration.inventoryRatePp}% · 偏差 ${a.calibration.errorPp} pp（±${a.calibration.limitPp} pp）`],
+    ["10 万签收整理", `${a.signoff.elapsedMs.toFixed(0)} ms`, `${a.signoff.n.toLocaleString()} 条 · ${a.signoff.recordsPerSec.toLocaleString()} 条/s（预算 ${a.signoff.budgetMs} ms）`],
+    ["按双核算配对", `${a.signoff.completePairs.toLocaleString()} 双`, `${a.signoff.pairsPerSec.toLocaleString()} 双/s · 签收+入库双签`],
+    ["杯率 vs 袋级率", `${r.inflation.naiveCupRatePp}% / ${r.inflation.bagRatePp}%`, `复杯放大差 ${r.inflation.gapPp} pp`],
+    ["单据证据摘要", r.evidenceDigest, "验收单 / 入库单同一证据链"],
+  ];
+  document.getElementById("recvGrid").innerHTML = cells.map(([k, v, s]) => `
+    <div><div class="k">${k}</div><div class="v" style="font-size:17px">${v}</div>
+      <div class="k" style="margin-top:3px">${s}</div></div>`).join("");
+
+  const inflRows = r.inflation.rows
+    .filter((x) => x.offFlavor && x.leverage > 0)
+    .map((x) => `${x.bagId}（${x.nCups} 杯/复杯 ${x.nRecups}，超额 +${x.excessContributionPp.toFixed(2)} pp）`)
+    .join("、") || "无";
+  document.getElementById("recvNote").innerHTML =
+    `入库单点名的<b>导致数据虚高袋号</b>（复杯杠杆归因）：<b>${r.inflationBagIds.join(", ") || "无"}</b><br>` +
+    `逐袋归因：${inflRows}<br>` +
+    `本次换入的 ${a.calibration.swappedBagIds.length} 袋独立坏样已全部列入隔离与入库单：` +
+    `<span class="formula">${a.calibration.swappedBagIds.join(", ")}</span>`;
 }
 
 load();

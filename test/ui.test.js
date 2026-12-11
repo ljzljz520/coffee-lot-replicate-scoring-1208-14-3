@@ -42,6 +42,16 @@ test("page renders every section against live board data", async () => {
   assert.match(el("heldBody").innerHTML, /LOT-BLIND/);
   // The culprit batch must be tagged in the batch table.
   assert.match(el("batchBody").innerHTML, /元凶/);
+  // New acceptance panel: four gates, 100 bag rows, the ten swapped bad bags
+  // named in the receipt table and the inflation note.
+  assert.match(el("accChecks").innerHTML, /recup-stability|同一袋额外/);
+  assert.match(el("accChecks").innerHTML, /PASS/);
+  assert.match(el("accBody").innerHTML, /BAG-SWAP-10/);
+  assert.match(el("accBody").innerHTML, /直接隔离|隔离/);
+  assert.match(el("accNote").innerHTML, /实体袋/);
+  assert.match(el("recvGrid").innerHTML, /双/);
+  assert.match(el("recvNote").innerHTML, /BAG-R007/);
+  assert.match(el("recvNote").innerHTML, /BAG-SWAP-01/);
 });
 
 test("rendered sealed delta stays under 0.03", async () => {
